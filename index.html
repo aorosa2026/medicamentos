@@ -126,10 +126,12 @@
       <div id="compras"></div>
     </div>
     <div class="cartao">
-      <h3>⭐ Regulares (ter sempre em casa)</h3>
+      <details class="abre" id="det-regs" ontoggle="abertos.regs = this.open">
+      <summary style="border-top:0;padding-top:0"><span>⭐ Regulares (ter sempre em casa) <span class="cont" id="regs-cont"></span></span></summary>
       <div id="lista-regulares"></div>
-      <details class="abre" id="det-reg">
+      <details class="abre" id="det-reg" ontoggle="if (!this.open) limparRegular()">
       <summary><span>➕ Adicionar regular</span></summary>
+      <input type="hidden" id="g-OrigNome"><input type="hidden" id="g-OrigPara">
       <label style="margin-top:0">Nome</label><input id="g-Nome" placeholder="ex.: Paracetamol, Anti-histamínico, Arnica">
       <label>Procurar por (opcional)</label><input id="g-Procura" placeholder="ex.: paracetamol xarope, paracetamol supositório">
       <div class="dica" style="line-height:1.5">
@@ -138,14 +140,27 @@
         <b>Ser mais específico:</b> escreve as palavras juntas, têm de estar todas. Ex.: <i>paracetamol comprimido</i> = só o de adulto<br>
         <b>As duas coisas:</b> <i>paracetamol xarope, paracetamol supositório</i> = paracetamol de criança
       </div>
+      <label>Para quem</label>
+      <div class="seg" id="seg-gpara" style="margin:0">
+        <button type="button" class="ativo" data-p="" onclick="paraRegular('')">👨‍👩‍👦‍👦 Todos</button>
+        <button type="button" data-p="Adulto" onclick="paraRegular('Adulto')">👤 Só adulto</button>
+        <button type="button" data-p="Criança" onclick="paraRegular('Criança')">🧒 Só criança</button>
+      </div>
+      <div class="dica">Só adulto / só criança: contam apenas as caixas de pessoas marcadas assim em ⚙️ Definições → Pessoas.</div>
       <div class="duas">
         <div><label>Mínimo de caixas</label><input type="number" min="1" id="g-Minimo" value="1"></div>
         <div style="display:flex;align-items:flex-end"><button class="btn sec" style="width:100%" onclick="guardarRegular()">Guardar</button></div>
       </div>
       </details>
+      </details>
     </div>
     <div class="cartao">
       <h3>📦 Stock por medicamento</h3>
+      <div class="seg" id="seg-idade-stock" style="margin:0 0 6px">
+        <button type="button" class="ativo" data-i="" onclick="filtrarIdadeStock('')">👨‍👩‍👦‍👦 Família</button>
+        <button type="button" data-i="Adulto" onclick="filtrarIdadeStock('Adulto')">👤 Adulto</button>
+        <button type="button" data-i="Criança" onclick="filtrarIdadeStock('Criança')">🧒 Criança</button>
+      </div>
       <div id="stock"></div>
     </div>
   </section>
@@ -463,7 +478,7 @@ let cfg = {};
 try { cfg = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { cfg = {}; }
 let D = VAZIO();
 const LS_PREF = 'medicamentos_pref_v1';
-const abertos = { usos: false, med: false, homeo: false, socorros: false };
+const abertos = { usos: false, med: false, homeo: false, socorros: false, regs: false };
 let pref = { antigos: false, tipo: 'med', som: true };
 try { pref = Object.assign(pref, JSON.parse(localStorage.getItem(LS_PREF) || '{}')); } catch (e) {}
 const guardarPref = () => { try { localStorage.setItem(LS_PREF, JSON.stringify(pref)); } catch (e) {} };
@@ -824,15 +839,19 @@ function valida(m, ateISO) {
   return !m.ValidadeReal || String(m.ValidadeReal) > ateISO;
 }
 const daquiA = dias => { const d = new Date(); d.setDate(d.getDate() + dias); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+// v17: adulto / criança pela pessoa da caixa ('' = qualquer)
+const caixaPara = (m, para) => { if (!para) return true; const p = pessoaDe(m.Pessoa); return !!p && (para === 'Adulto' ? p.Adulto === 'Sim' : p.Crianca === 'Sim'); };
+const nomeRegular = r => r.Nome + (r.Para === 'Adulto' ? ' (adulto)' : r.Para === 'Criança' ? ' (criança)' : '');
+const seloPara = p => p === 'Adulto' ? ' 👤' : p === 'Criança' ? ' 🧒' : '';
 function listaCompras() {
   const inv = D.inventario, ate = daquiA(7), out = [];
   (D.regulares || []).forEach(r => {
-    const deste = inv.filter(m => cobre(r, m) && m.Estado === 'Disponível');
+    const deste = inv.filter(m => cobre(r, m) && m.Estado === 'Disponível' && caixaPara(m, r.Para));
     const n = deste.filter(m => valida(m, ate) && !aAcabar(m)).length, min = Number(r.Minimo) || 1;
     if (n >= min) return;
     const acabar = deste.filter(m => valida(m, ate) && aAcabar(m)).length;
     const expira = deste.filter(m => !valida(m, ate) && restante(m) !== 0 && !(porNivel(m) && m.Nivel === 'Vazio')).length;
-    out.push({ nome: r.Nome, regular: r, motivo: n > 0 ? `só ${n} de ${min} caixa(s)` : acabar ? 'só resta uma caixa quase no fim' : expira ? 'as caixas que há estão fora de prazo ou expiram esta semana' : 'não há nenhuma em casa' });
+    out.push({ nome: nomeRegular(r), regular: r, motivo: n > 0 ? `só ${n} de ${min} caixa(s)` : acabar ? 'só resta uma caixa quase no fim' : expira ? 'as caixas que há estão fora de prazo ou expiram esta semana' : 'não há nenhuma em casa' });
   });
   // só regulares: um medicamento que é para tomar até acabar não vai para Comprar
   return out;
@@ -843,17 +862,20 @@ function desenharStock() {
     ? compras.map(c => `<div style="border-top:1px solid #eee;padding:7px 0"><b>${esc(c.nome)}</b> <span class="sub">— ${esc(c.motivo)}</span></div>`).join('')
     : '<div class="sub" style="padding:8px 0">✅ Nada a comprar.</div>';
   const hoje = hojeISO();
-  $('lista-regulares').innerHTML = (D.regulares || []).length ? D.regulares.map(r => {
-    const n = D.inventario.filter(m => valida(m, daquiA(7)) && !aAcabar(m) && cobre(r, m)).length, min = Number(r.Minimo) || 1;
+  const regs = (D.regulares || []).slice().sort((a, b) => a.Nome.localeCompare(b.Nome, 'pt') || String(a.Para || '').localeCompare(String(b.Para || '')));
+  $('regs-cont').textContent = regs.length ? `(${regs.length}${compras.length ? ' · ⚠️ ' + compras.length + ' em falta' : ''})` : '';
+  $('det-regs').open = abertos.regs;
+  $('lista-regulares').innerHTML = regs.length ? regs.map(r => {
+    const n = D.inventario.filter(m => valida(m, daquiA(7)) && !aAcabar(m) && cobre(r, m) && caixaPara(m, r.Para)).length, min = Number(r.Minimo) || 1;
     return `<div class="linha" style="border-top:1px solid #eee;padding:7px 0">
       <span class="badge ${n >= min ? 'ok' : 'exp'}">${n}/${min}</span>
-      <span style="flex:1"><b>${esc(r.Nome)}</b>${r.Procura ? ' <span class="sub">(' + esc(r.Procura) + ')</span>' : ''}</span>
-      <button class="btn sec peq" data-n="${esc(r.Nome)}" onclick="editarRegular(this.dataset.n)">✏️</button>
-      <button class="btn perigo peq" data-n="${esc(r.Nome)}" onclick="apagarRegular(this.dataset.n)">✕</button></div>`; }).join('')
+      <span style="flex:1"><b>${esc(r.Nome)}</b>${r.Para ? ' <span class="sub">' + seloPara(r.Para) + ' só ' + (r.Para === 'Adulto' ? 'adulto' : 'criança') + '</span>' : ''}${r.Procura ? ' <span class="sub">(' + esc(r.Procura) + ')</span>' : ''}</span>
+      <button class="btn sec peq" data-n="${esc(r.Nome)}" data-p="${esc(r.Para || '')}" onclick="editarRegular(this.dataset.n, this.dataset.p)">✏️</button>
+      <button class="btn perigo peq" data-n="${esc(r.Nome)}" data-p="${esc(r.Para || '')}" onclick="apagarRegular(this.dataset.n, this.dataset.p)">✕</button></div>`; }).join('')
     : '<div class="sub">Ainda não há regulares. Carrega em ➕ Adicionar regular (ex.: Paracetamol, Ibuprofeno…).</div>';
   // stock agrupado por nome
   const g = {}, ordem = { exp: 0, aviso: 1, ok: 2 };
-  D.inventario.filter(m => m.Estado === 'Disponível').forEach(m => {
+  D.inventario.filter(m => m.Estado === 'Disponível' && caixaPara(m, idadeStock)).forEach(m => {
     const k = tipoDe(m) + ':' + norm(m.Nome);
     const x = g[k] = g[k] || { nome: m.Nome, tipo: tipoDe(m), subst: m.Substancia, caixas: 0, validas: 0, total: 0, temQtd: false, unidade: m.Unidade, prox: '', pior: 'ok', acabar: 0 };
     x.caixas++;
@@ -871,26 +893,47 @@ function desenharStock() {
   const l = Object.values(g).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
   $('stock').innerHTML = ((ligado('med') ? bloco('💊 Medicamentos', l.filter(x => x.tipo === 'med'), 'med') : '') + (ligado('homeo') ? bloco('🌿 Homeopáticos', l.filter(x => x.tipo === 'homeo'), 'homeo') : '')
     + (ligado('socorros') ? bloco('<span class="cruz">✚</span> Primeiros socorros', l.filter(x => x.tipo === 'socorros'), 'socorros') : ''))
-    || '<div class="sub">Sem medicamentos disponíveis.</div>';
+    || (idadeStock ? `<div class="sub">Sem caixas para ${idadeStock === 'Adulto' ? 'adulto' : 'criança'}. Confirma em ⚙️ Definições → Pessoas quem está marcado como ${idadeStock === 'Adulto' ? 'adulto' : 'criança'}.</div>`
+                   : '<div class="sub">Sem medicamentos disponíveis.</div>');
 }
+let idadeStock = '';
+function filtrarIdadeStock(i) { idadeStock = i; document.querySelectorAll('#seg-idade-stock button').forEach(b => b.classList.toggle('ativo', b.dataset.i === i)); desenharStock(); }
+let gPara = '';
+function paraRegular(p) { gPara = p; document.querySelectorAll('#seg-gpara button').forEach(b => b.classList.toggle('ativo', b.dataset.p === p)); }
 function verCaixas(nome, tipo) {
   pref.tipo = tipo || 'med'; guardarPref();
   mostrar('inventario'); $('f-estado').value = 'Disponível'; $('f-pessoa').value = ''; $('f-texto').value = nome; desenharInventario();
 }
-function editarRegular(nome) {
-  const r = D.regulares.find(x => x.Nome === nome); if (!r) return;
-  $('det-reg').open = true;
-  $('g-Nome').value = r.Nome; $('g-Procura').value = r.Procura || ''; $('g-Minimo').value = r.Minimo || 1; $('g-Nome').scrollIntoView({ block: 'center' });
+const chaveReg = (n, p) => norm(n) + '|' + (p || '');
+function editarRegular(nome, para) {
+  const r = D.regulares.find(x => chaveReg(x.Nome, x.Para) === chaveReg(nome, para)); if (!r) return;
+  $('det-regs').open = abertos.regs = true; $('det-reg').open = true;
+  $('g-OrigNome').value = r.Nome; $('g-OrigPara').value = r.Para || '';
+  $('g-Nome').value = r.Nome; $('g-Procura').value = r.Procura || ''; $('g-Minimo').value = r.Minimo || 1; paraRegular(r.Para || '');
+  $('g-Nome').scrollIntoView({ block: 'center' });
+}
+function limparRegular() {
+  $('g-Nome').value = ''; $('g-Procura').value = ''; $('g-Minimo').value = 1; $('g-OrigNome').value = ''; $('g-OrigPara').value = ''; paraRegular('');
 }
 async function guardarRegular() {
-  const d = { Nome: $('g-Nome').value.trim(), Procura: $('g-Procura').value.trim(), Minimo: $('g-Minimo').value || 1 };
+  const d = { Nome: $('g-Nome').value.trim(), Procura: $('g-Procura').value.trim(), Minimo: $('g-Minimo').value || 1, Para: gPara };
   if (!d.Nome) { aviso('Falta o nome'); return; }
-  gravar('guardarRegular', d, D => { D.regulares = (D.regulares || []).filter(r => norm(r.Nome) !== norm(d.Nome)).concat([{ Nome: d.Nome, Procura: d.Procura, Minimo: Number(d.Minimo) || 1 }]); }).catch(() => {});
-  $('g-Nome').value = ''; $('g-Procura').value = ''; $('g-Minimo').value = 1; $('det-reg').open = false; aviso('✅ Regular guardado');
+  const editar = $('g-OrigNome').value !== '';
+  if (editar) { d.OrigNome = $('g-OrigNome').value; d.OrigPara = $('g-OrigPara').value; }
+  const origem = editar ? chaveReg(d.OrigNome, d.OrigPara) : chaveReg(d.Nome, d.Para);
+  if ((D.regulares || []).some(r => chaveReg(r.Nome, r.Para) === chaveReg(d.Nome, d.Para) && (!editar || chaveReg(r.Nome, r.Para) !== origem))) {
+    aviso('Já existe ' + d.Nome + (d.Para ? ' (' + d.Para.toLowerCase() + ')' : '') + ' nos regulares'); return;
+  }
+  gravar('guardarRegular', d, D => {
+    const antigo = (D.regulares || []).find(r => chaveReg(r.Nome, r.Para) === origem);
+    D.regulares = (D.regulares || []).filter(r => r !== antigo).concat([{ Nome: d.Nome, Procura: d.Procura, Minimo: Number(d.Minimo) || 1, Notas: antigo ? antigo.Notas : '', Para: d.Para }]);
+  }).catch(() => {});
+  limparRegular(); $('det-reg').open = false; aviso('✅ Regular guardado');
 }
-async function apagarRegular(nome) {
-  if (!confirm('Tirar "' + nome + '" dos regulares?')) return;
-  gravar('guardarRegular', { Nome: nome, apagar: true }, D => { D.regulares = (D.regulares || []).filter(r => r.Nome !== nome); }).catch(() => {});
+async function apagarRegular(nome, para) {
+  if (!confirm('Tirar "' + nome + (para ? ' (' + para.toLowerCase() + ')' : '') + '" dos regulares?')) return;
+  gravar('guardarRegular', { Nome: nome, Para: para || '', OrigNome: nome, OrigPara: para || '', apagar: true },
+    D => { D.regulares = (D.regulares || []).filter(r => chaveReg(r.Nome, r.Para) !== chaveReg(nome, para)); }).catch(() => {});
 }
 
 /* ============ TRATAMENTOS: HOJE, LISTA E FORMULÁRIO ============ */
