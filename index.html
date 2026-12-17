@@ -262,6 +262,7 @@
       <div id="form-trat" style="display:none;border-top:1px solid #eee;margin-top:8px;padding-top:4px">
         <input type="hidden" id="t-ID">
         <label>Medicamento (caixa)</label><select id="t-MedID"></select>
+        <div id="t-info"></div>
         <div class="duas">
           <div><label>Quem toma</label><select id="t-Pessoa"></select></div>
           <div><label id="t-dose-label">Dose</label><input type="number" min="0" step="any" id="t-Dose" value="1"></div>
@@ -984,7 +985,7 @@ function desenharTratamentos() {
       <div class="linha" style="flex-wrap:nowrap">
         <b style="font-size:16px;min-width:52px">${l.ontem ? '<span class="sub">ontem</span><br>' : ''}${hhmm(new Date(l.ms))}</b>
         <span style="flex:1">${codigoCaixa(l.t)}<b>${esc(l.t.Nome)}</b> <span class="sub">${esc(l.t.Pessoa || '')}${l.t.Dose !== '' ? ' · ' + esc(l.t.Dose + ' ' + (l.t.Unidade || '')) : ''}</span>
-          ${l.feita ? '<br>' + estado : atrasada ? '<br><span class="sub" style="color:var(--vermelho)">🔴 por tomar (atrasada)</span>' : ''}</span>
+          ${l.feita ? '' : notaComo(l.t.MedID)}${l.feita ? '<br>' + estado : atrasada ? '<br><span class="sub" style="color:var(--vermelho)">🔴 por tomar (atrasada)</span>' : ''}</span>
         ${l.feita ? '' : `<button class="btn ${eProx || atrasada ? '' : 'sec'} peq" onclick="tomarDose('${id}', ${l.ms})">✅ Tomei</button>`}
       </div>
       ${!l.feita && atrasada ? `<div class="acoes" style="justify-content:flex-end;margin-top:4px">
@@ -1002,6 +1003,7 @@ function desenharTratamentos() {
     const fim = fimDe(t), acabou = fim && fim < agora;
     return `<div style="border-top:1px solid #eee;padding:8px 0">
       ${codigoCaixa(t)}<b>${esc(t.Nome)}</b> <span class="sub">— ${esc(t.Pessoa || '')}</span>
+      ${notaComo(t.MedID)}
       <div class="sub">${esc(descTrat(t))} · desde ${new Date(t.Inicio).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
         ${t.AteFimCaixa === 'Sim' ? ' · ' + textoAteFim(t) : t.Fim ? ' · até ' + dataFim(t) : ' · contínuo'}${Number(t.Compensadas) ? ' · ↻ ' + Number(t.Compensadas) + ' compensada(s)' : ''}${t.Motivo ? ' · ' + esc(t.Motivo) : ''}${t.Eventos ? ' · 🔔' : ''}</div>
       ${acabou ? '<div class="sub" style="color:var(--verde)">Terminou. Podes arquivá-lo.</div>' : ''}
@@ -1020,8 +1022,18 @@ function desenharTratamentos() {
   doseLabel();
 }
 function doseLabel() { const m = D.inventario.find(x => x.ID === $('t-MedID').value); $('t-dose-label').textContent = 'Dose' + (m && m.Unidade ? ' (' + m.Unidade + ')' : ''); }
+// v18: "como tomar" da caixa; se estiver vazio, o de outra caixa do mesmo medicamento
+function comoTomar(medID) {
+  const m = D.inventario.find(x => x.ID === medID); if (!m) return null;
+  const outra = D.inventario.find(x => x !== m && x.ComoTomar && norm(x.Nome) === norm(m.Nome));
+  return { como: m.ComoTomar || (outra ? outra.ComoTomar : ''), receitado: m.ReceitadoPor || (outra ? outra.ReceitadoPor : '') };
+}
+const notaComo = medID => { const c = comoTomar(medID); return c && c.como ? `<div class="sub" style="color:#202124;margin-top:2px">💊 ${esc(c.como)}</div>` : ''; };
 $('t-MedID').addEventListener('change', () => {
   doseLabel();
+  const c = comoTomar($('t-MedID').value);
+  $('t-info').innerHTML = c && (c.como || c.receitado) ? `<div style="font-size:14px;color:#202124;background:#fef7e0;border-radius:6px;padding:6px 8px;margin:6px 0 0">${c.como ? '💊 ' + esc(c.como) : ''}${c.como && c.receitado ? '<br>' : ''}${c.receitado ? '<span class="sub">🩺 ' + esc(c.receitado) + '</span>' : ''}</div>`
+    : c ? '<div class="sub" style="margin-top:4px">Sem notas de "como tomar" nesta caixa (podes juntá-las em ✏️ Editar no Inventário).</div>' : '';
   const m = D.inventario.find(x => x.ID === $('t-MedID').value);
   if (m && m.Indicacoes && !$('t-Motivo').value) $('t-Motivo').value = String(m.Indicacoes).split(',')[0].trim();
 });
